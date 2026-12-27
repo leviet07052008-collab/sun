@@ -1,35 +1,312 @@
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Baccarat Sexy</title>
-  <style>
-    html { background: #0b0f14; }
-    body { margin: 0; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Baccarat Sexy</title>
+<script>
+window.addEventListener('error', (e) => {
+  const box = document.createElement('pre');
+  box.style.cssText = 'color:#f87171;white-space:pre-wrap;padding:12px;font-size:14px';
+  box.textContent = 'Lỗi: ' + e.message + '\nDòng: ' + e.lineno;
+  document.documentElement.appendChild(box);
+});
+</script>
+<style>
+  * { box-sizing: border-box; }
+  html { background: #0b0f14; }
+  body { margin: 0; padding: 10px; }
+  .hidden { display: none !important; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  #panel { max-width: 520px; margin: 0 auto; background: #0d1117; color: #e6edf3; border: 1px solid #2b3240; border-radius: 12px; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .head { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 4px; padding: 6px 8px; background: #161b22; border-bottom: 1px solid #2b3240; }
+  #title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { min-width: 30px; height: 30px; padding: 0 7px; background: #21262d; border: 1px solid #30363d; border-radius: 6px; font-size: 12px; }
+  .btn.off { opacity: .4; }
+  #body { padding: 8px; }
+  .muted { color: #8b949e; font-size: 12px; }
+  .err { color: #f87171; margin-bottom: 6px; }
+  .split { display: flex; justify-content: space-between; gap: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .tb { padding: 8px 2px; background: #161b22; border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+  .tb b { display: block; color: #f0b90b; font-size: 14px; }
+  .tb small { color: #8b949e; font-size: 11px; }
+  .tb.sel { border-color: #f0b90b; }
+  .pred { display: flex; align-items: center; gap: 8px; }
+  .pred .p { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: #fff; font-size: 24px; font-weight: 900; }
+  .bar { display: flex; height: 6px; margin: 8px 0 2px; border-radius: 3px; overflow: hidden; }
+  .dots { display: flex; flex-wrap: wrap; gap: 2px; margin: 8px 0 4px; }
+  .dot { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; color: #fff; font-size: 9px; font-weight: 700; }
+  .road { display: flex; gap: 1px; overflow-x: auto; margin: 6px 0; padding: 4px; background: #0b0f14; border: 1px solid #21262d; border-radius: 6px; }
+  .col { flex: none; display: grid; grid-template-rows: repeat(6, 13px); gap: 1px; width: 13px; }
+  .cell { position: relative; display: grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; color: #fff; font-size: 8px; font-weight: 800; }
+  .tie { position: absolute; right: -2px; top: -2px; width: 7px; height: 7px; border-radius: 50%; background: #22c55e; border: 1px solid #0b0f14; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; }
+  .sig { padding: 4px 0; border-bottom: 1px solid #21262d; }
+</style>
 </head>
 <body>
 
-<script>
-/* THAY DÒNG NÀY BẰNG TOÀN BỘ CODE CŨ */
-</script>
+<div id="panel">
+  <div class="head">
+    <button class="btn hidden" id="back">‹</button>
+    <b id="title">Chọn bàn</b>
+    <button class="btn" id="auto">Auto</button>
+    <button class="btn off" id="sound">🔔</button>
+    <button class="btn" id="refresh">↻</button>
+  </div>
+  <div id="body"></div>
+</div>
 
 <script>
-// Mở sẵn bảng và hiển thị như một trang web
-window.addEventListener('load', () => {
-  const root = document.getElementById('zaka-bcr-host').shadowRoot;
-  const css = document.createElement('style');
-  css.textContent = `
-    #fab, #close { display: none; }
-    #panel { position: static; width: min(520px, calc(100% - 20px)); max-width: none; max-height: none; overflow: visible; margin: 10px auto; }
-  `;
-  root.appendChild(css);
-  if (root.getElementById('panel').classList.contains('hidden')) {
-    root.getElementById('fab').click();
-  }
-});
-</script>
+(function () {
+  'use strict';
 
-</body>
-</html>
+  const API = 'https://baccarat-sexy-api.onrender.com';
+  const REFRESH_MS = 3000;
+
+  // ===== CORE =====
+  const CORE = (function () {
+    const CFG = { WINDOW: 60, SKIP: 0.1, PRIOR: 12 };
+
+    function toArr(raw) {
+      if (Array.isArray(raw)) {
+        return raw.flatMap((x) => toArr(x && typeof x === 'object' ? (x.result ?? x.winner ?? '') : x));
+      }
+      return String(raw == null ? '' : raw).toUpperCase().normalize('NFC')
+        .replace(/NHÀ|NHA/g, '')
+        .replace(/BANKER|CÁI|CAI/g, 'B')
+        .replace(/PLAYER|CON/g, 'P')
+        .replace(/TIE|HÒA|HOÀ|HOA|H/g, 'T')
+        .replace(/[^BPT]/g, '')
+        .split('');
+    }
+    const stripT = (a) => a.filter((c) => c === 'B' || c === 'P');
+
+    function rle(seq) {
+      const runs = [];
+      for (let i = 0; i < seq.length; i++) {
+        if (runs.length && runs[runs.length - 1].ch === seq[i]) runs[runs.length - 1].len++;
+        else runs.push({ ch: seq[i], len: 1 });
+      }
+      return runs;
+    }
+
+    function sigCycle(seq, runs) {
+      const m = runs.length;
+      if (m < 4) return null;
+      const RL = runs.map((r) => r.len);
+      const lastLen = RL[m - 1];
+      const last = seq[seq.length - 1];
+      let best = null;
+      const maxP = Math.min(6, m - 2);
+      for (let P = 1; P <= maxP; P++) {
+        let k = 0;
+        for (let i = m - 2; i >= P; i--) {
+          if (RL[i] === RL[i - P]) k++;
+          else break;
+        }
+        if (k < P) continue;
+        const E = RL[m - 1 - P];
+        if (lastLen > E) continue;
+        const score = k - 0.5 * (P - 1);
+        if (!best || score > best.score) best = { P, k, E, score };
+      }
+      if (!best) return null;
+      const { P, k, E } = best;
+      const cycle = [];
+      for (let j = 0; j < P; j++) cycle.push(RL[m - 1 - P + j]);
+      let phTotal = 0;
+      let phHit = 0;
+      for (let j = m - 1 - P; j >= 0; j -= P) {
+        phTotal++;
+        const len = RL[j];
+        if (lastLen < E) { if (len > lastLen) phHit++; }
+        else if (len === E) phHit++;
+      }
+      const p = (phHit + 1.3) / (phTotal + 2.2);
+      const pSame = lastLen < E ? p : 1 - p;
+      const pB = last === 'B' ? pSame : 1 - pSame;
+      let name;
+      if (P === 1) {
+        if (E === 1) name = 'Cầu đảo 1-1';
+        else if (E === 2) name = 'Cầu 2-2';
+        else name = `Cầu bệt đều ${E}-${E}`;
+      } else if (P === 2) {
+        name = `Cầu ${cycle[0]}-${cycle[1]}`;
+      } else {
+        name = `Cầu chu kỳ ${cycle.join('-')}`;
+      }
+      const w = Math.min(3.0, (1.0 + 0.3 * Math.min(k, 6)) * (1 - 0.06 * (P - 1)));
+      return {
+        key: 'cycle', name, pB, w,
+        note: `Khớp ${k + 1} đốt · chu kỳ ${cycle.join('-')} · dự kiến đốt ${E} (hiện ${lastLen}) · ${Math.round(p * 100)}% (${phTotal} mẫu)`,
+      };
+    }
+
+    function sigStreak(seq, runs) {
+      const n = seq.length;
+      const last = seq[n - 1];
+      const L = runs[runs.length - 1].len;
+      if (L < 2) return null;
+      const count = (match) => {
+        let same = 0;
+        let diff = 0;
+        let rl = 0;
+        for (let i = 0; i < n - 1; i++) {
+          rl = (i > 0 && seq[i] === seq[i - 1]) ? rl + 1 : 1;
+          if (match(rl)) {
+            if (seq[i + 1] === seq[i]) same++;
+            else diff++;
+          }
+        }
+        return { same, tot: same + diff };
+      };
+      let c = count((rl) => rl === L);
+      if (c.tot < 4) c = count((rl) => rl >= L);
+      const pCont = (c.same + 1) / (c.tot + 2);
+      const pB = last === 'B' ? pCont : 1 - pCont;
+      const w = Math.min(2.6, (0.7 + 0.3 * Math.min(L, 6)) * Math.min(1, 0.35 + c.tot / 8));
+      return { key: 'streak', name: `Cầu bệt ${last} ×${L}`, pB, w, note: `Tiếp tục ${Math.round(pCont * 100)}% · ${c.tot} mẫu` };
+    }
+
+    function sigPattern(seq) {
+      const n = seq.length;
+      if (n < 6) return null;
+      let best = null;
+      for (let K = Math.min(8, n - 2); K >= 3; K--) {
+        const pat = seq.slice(n - K).join('');
+        let b = 0;
+        let p = 0;
+        for (let i = 0; i <= n - 1 - K; i++) {
+          if (seq.slice(i, i + K).join('') === pat) {
+            if (seq[i + K] === 'B') b++;
+            else p++;
+          }
+        }
+        const tot = b + p;
+        if (tot >= 2) { best = { K, pat, b, p, tot }; break; }
+        if (!best && tot === 1 && K >= 5) best = { K, pat, b, p, tot };
+      }
+      if (!best) return null;
+      const pB = (best.b + 1) / (best.tot + 2);
+      const w = (0.9 + 0.12 * best.K) * Math.min(1, best.tot / 4);
+      return { key: 'pattern', name: `Cầu hình ${best.pat}`, pB, w, note: `${best.tot} lần xuất hiện trước đó · B ${best.b} / P ${best.p}` };
+    }
+
+    function sigMarkov(seq, order) {
+      const n = seq.length;
+      if (n < order + 2) return null;
+      const ctx = seq.slice(n - order).join('');
+      let b = 0;
+      let p = 0;
+      for (let i = 0; i + order < n; i++) {
+        if (seq.slice(i, i + order).join('') === ctx) {
+          if (seq[i + order] === 'B') b++;
+          else p++;
+        }
+      }
+      const tot = b + p;
+      if (tot < 1) return null;
+      const pB = (b + 1) / (tot + 2);
+      const w = (order === 1 ? 0.55 : order === 2 ? 0.85 : 1.0) * Math.min(1, tot / 5);
+      return { key: 'markov' + order, name: `Markov bậc ${order} (${ctx})`, pB, w, note: `${tot} mẫu · B ${b} / P ${p}` };
+    }
+
+    function sigBias(seq) {
+      const n = seq.length;
+      if (n < 10) return null;
+      let b = 0;
+      let p = 0;
+      for (let i = 0; i < n; i++) {
+        const w = Math.pow(0.94, n - 1 - i);
+        if (seq[i] === 'B') b += w;
+        else p += w;
+      }
+      const tot = b + p;
+      const pB = (b + 1.2) / (tot + 2.4);
+      const w = 0.45 * Math.min(1, n / 30);
+      return {
+        key: 'bias', name: 'Xu hướng gần đây', pB, w,
+        note: `B ${Math.round((b / tot) * 100)}% / P ${Math.round((p / tot) * 100)}% (có trọng số)`,
+      };
+    }
+
+    // Cầu riêng: ưu tiên hơn mọi tín hiệu khác
+    function myRule(seq) {
+      const runs = rle(seq);
+      const n = runs.length;
+      if (!n) return null;
+      const L = runs.map((r) => r.len);
+      const last = runs[n - 1].ch;
+      const flip = last === 'B' ? 'P' : 'B';
+      const tail = L.slice(-3).join('-');
+      if (tail === '2-3-2') return { pred: flip, name: 'Cầu 2-3-2: bẻ thành 2-3-2-1' };
+      if (tail === '1-2-3') return { pred: flip, name: 'Cầu 1-2-3: bẻ' };
+      let ones = 0;
+      while (ones < n && L[n - 1 - ones] === 1) ones++;
+      if (ones === 4) return { pred: last, name: 'Cầu 1-1 đến con thứ 4: đánh trùng' };
+      return null;
+    }
+
+    function signals(seq) {
+      const runs = rle(seq);
+      return [
+        sigCycle(seq, runs), sigStreak(seq, runs), sigPattern(seq),
+        sigMarkov(seq, 1), sigMarkov(seq, 2), sigMarkov(seq, 3), sigBias(seq),
+      ].filter((s) => s && s.w > 0);
+    }
+
+    function combine(sigs, rec) {
+      let W = 1.5;
+      let acc = 0;
+      const out = sigs.map((s) => {
+        const r = rec[s.key] || { h: 0, t: 0 };
+        const rate = (r.h + CFG.PRIOR / 2) / (r.t + CFG.PRIOR);
+        const w = s.w * Math.max(0.3, Math.min(1.8, 1 + 5 * (rate - 0.5)));
+        W += w;
+        acc += w * (2 * s.pB - 1);
+        return { ...s, w, note: `${s.note} · shoe này đúng ${r.h}/${r.t}` };
+      });
+      const norm = acc / W;
+      const shape = out.filter((s) => s.key === 'cycle' || s.key === 'streak' || s.key === 'pattern')
+        .sort((a, b) => b.w - a.w);
+      return {
+        pred: out.length && Math.abs(norm) >= CFG.SKIP ? (norm > 0 ? 'B' : 'P') : null,
+        conf: Math.round(50 + Math.min(38, Math.abs(norm) * 46)),
+        pB: (1 + norm) / 2,
+        pP: (1 - norm) / 2,
+        cau: shape.length ? shape[0].name : 'Chưa rõ cầu',
+        sigs: out,
+      };
+    }
+
+    function predict(seqAll) {
+      const win = seqAll.slice(-CFG.WINDOW);
+      const mine = myRule(win);
+      if (seqAll.length < 5 && !mine) return null;
+      const rec = {};
+      const bt = { hits: 0, total: 0, pct: 0, bank: 0, skip: 0, mineHits: 0, mineTotal: 0 };
+      for (let i = 4; i < seqAll.length; i++) {
+        const past = seqAll.slice(Math.max(0, i - CFG.WINDOW), i);
+        const m = myRule(past);
+        if (i < 5 && !m) continue;
+        const sigs = signals(past);
+        const guess = m ? m.pred : combine(sigs, rec).pred;
+        const actual = seqAll[i];
+        if (m) {
+          bt.mineTotal++;
+          if (m.pred === actual) bt.mineHits++;
+        }
+        if (!guess) bt.skip++;
+        else {
+          bt.total++;
+          if (guess === actual) bt.hits++;
+          if (actual === 'B') bt.bank++;
+        }
+        for (const s of sigs) {
+          if (s.pB === 0.5) continue;
+          const r = rec[s.key] || (rec[s.key] = { h: 0, t: 0 });
+          r.t++;
+          if ((s.pB > 0.5 ? '
