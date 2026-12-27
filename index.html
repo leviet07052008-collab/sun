@@ -4,14 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Baccarat Sexy</title>
-<script>
-window.addEventListener('error', (e) => {
-  const box = document.createElement('pre');
-  box.style.cssText = 'color:#f87171;white-space:pre-wrap;padding:12px;font-size:14px';
-  box.textContent = 'Lỗi: ' + e.message + '\nDòng: ' + e.lineno;
-  document.documentElement.appendChild(box);
-});
-</script>
 <style>
   * { box-sizing: border-box; }
   html { background: #0b0f14; }
@@ -309,4 +301,240 @@ window.addEventListener('error', (e) => {
           if (s.pB === 0.5) continue;
           const r = rec[s.key] || (rec[s.key] = { h: 0, t: 0 });
           r.t++;
-          if ((s.pB > 0.5 ? '
+          if ((s.pB > 0.5 ? 'B' : 'P') === actual) r.h++;
+        }
+      }
+      bt.pct = bt.total ? Math.round((bt.hits / bt.total) * 100) : 0;
+      const res = combine(signals(win), rec);
+      if (mine) Object.assign(res, { pred: mine.pred, cau: mine.name, conf: 0, mine: true });
+      return { ...res, bt };
+    }
+
+    function analyze(fullStr) {
+      const all = toArr(fullStr);
+      const seqAll = stripT(all);
+      const win = all.slice(-CFG.WINDOW);
+      const base = {
+        n: Math.min(seqAll.length, CFG.WINDOW),
+        full: all.join(''),
+        pT: win.length ? win.filter((c) => c === 'T').length / win.length : 0,
+        pred: null, conf: 0, pB: 0.5, pP: 0.5, sigs: [],
+        cau: 'Chưa đủ dữ liệu',
+        bt: { hits: 0, total: 0, pct: 0, bank: 0, skip: 0, mineHits: 0, mineTotal: 0 },
+      };
+      return { ...base, ...predict(seqAll) };
+    }
+
+    function buildBigRoad(allArr, rows) {
+      const cols = [];
+      const used = new Set();
+      let x = -1;
+      let y = 0;
+      let lastCh = null;
+      let lastCell = null;
+      let earlyTies = 0;
+      for (const ch of allArr) {
+        if (ch === 'T') {
+          if (lastCell) lastCell.ties++;
+          else earlyTies++;
+          continue;
+        }
+        if (ch !== lastCh) {
+          x = cols.length;
+          y = 0;
+          lastCh = ch;
+        } else if (++y >= rows) {
+          x++;
+          y = 0;
+        }
+        let guard = 0;
+        while (used.has(x + ',' + y) && guard++ < 400) {
+          x++;
+          y = 0;
+        }
+        lastCell = { r: ch, ties: earlyTies };
+        earlyTies = 0;
+        (cols[x] || (cols[x] = []))[y] = lastCell;
+        used.add(x + ',' + y);
+      }
+      return cols;
+    }
+
+    return { toArr, analyze, buildBigRoad };
+  })();
+
+  // ---------- Lưu trữ ----------
+  function storeGet(key, def) {
+    try {
+      const v = localStorage.getItem(key);
+      return v == null ? def : JSON.parse(v);
+    } catch (e) {
+      return def;
+    }
+  }
+  function storeSet(key, val) {
+    try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+  }
+
+  const state = {
+    auto: true,
+    sound: false,
+    loading: false,
+    error: null,
+    tables: [],
+    updated: null,
+    code: null, // null = đang chọn bàn
+    lastCode: storeGet('bcr2:last', ''),
+    sigOpen: false,
+    prevRounds: {},
+  };
+
+  // ---------- API ----------
+  async function apiFetch(path) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 25000);
+    try {
+      const r = await fetch(API + path, { cache: 'no-store', signal: ctrl.signal });
+      return await r.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  // ---------- Theo dõi đúng/sai ----------
+  function updateTracking(code, shoe, history, ana) {
+    const key = 'bcr2:trk:' + code;
+    let trk = storeGet(key, null);
+    const newPred = ana.pred || null;
+    if (!trk || trk.shoe !== shoe || history.length < (trk.hist || '').length) {
+      trk = { shoe, hist: history, pred: newPred, h: 0, t: 0, last: null };
+      storeSet(key, trk);
+      return trk;
+    }
+    const old = trk.hist;
+    if (trk.pred && old != null && history.length > old.length && history.startsWith(old)) {
+      const actual = history[old.length];
+      const ok = actual === 'T' ? null : actual === trk.pred;
+      if (ok !== null) {
+        trk.h += ok ? 1 : 0;
+        trk.t += 1;
+        const sum = storeGet('bcr2:total', { h: 0, t: 0 });
+        storeSet('bcr2:total', { h: sum.h + (ok ? 1 : 0), t: sum.t + 1 });
+      }
+      trk.last = { round: old.length + 1, pred: trk.pred, actual, ok };
+    }
+    trk.hist = history;
+    trk.pred = newPred;
+    storeSet(key, trk);
+    return trk;
+  }
+
+  // ---------- Hiển thị ----------
+  const COLOR = { B: '#e5484d', P: '#3b82f6', T: '#22c55e' };
+  const NAME = { B: 'Cái', P: 'Con', T: 'Hòa' };
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
+  const sortedTables = () => state.tables.slice()
+    .sort((a, b) => a.code.localeCompare(b.code, 'vi', { numeric: true }));
+
+  function trkLine(trk) {
+    const f = (x) => (x && x.t ? `${x.h}/${x.t} (${Math.round((x.h / x.t) * 100)}%)` : 'chưa có');
+    return `Thực chiến: ${f(trk)} · mọi bàn: ${f(storeGet('bcr2:total', null))}`;
+  }
+
+  function dots(history, max) {
+    return CORE.toArr(history).slice(-max)
+      .map((ch) => `<span class="dot" style="background:${COLOR[ch]}">${ch}</span>`)
+      .join('');
+  }
+
+  function roadHtml(arr) {
+    const cols = CORE.buildBigRoad(arr, 6);
+    let html = '';
+    for (let x = Math.max(0, cols.length - 30); x < cols.length; x++) {
+      html += '<div class="col">';
+      for (let y = 0; y < 6; y++) {
+        const c = cols[x] && cols[x][y];
+        html += c
+          ? `<div class="cell" style="background:${COLOR[c.r]}">${c.r}${c.ties ? '<i class="tie"></i>' : ''}</div>`
+          : '<div></div>';
+      }
+      html += '</div>';
+    }
+    return html;
+  }
+
+  function pickerHtml() {
+    const err = state.error ? `<div class="err">Lỗi kết nối API: ${esc(state.error)}. Bấm ↻ để thử lại.</div>` : '';
+    if (!state.tables.length) {
+      return err || `<div class="muted">${state.loading ? 'Đang tải dữ liệu…' : 'Chưa có dữ liệu'}</div>`;
+    }
+    const items = sortedTables().map((t) =>
+      `<button class="tb${t.code === state.lastCode ? ' sel' : ''}" data-code="${esc(t.code)}"><b>${esc(t.code)}</b><small>#${esc(t.round)}</small></button>`
+    ).join('');
+    return `${err}<div class="grid">${items}</div>
+      <div class="split muted" style="margin-top:8px;align-items:center"><span id="time"></span><button class="btn" id="csv">CSV</button></div>`;
+  }
+
+  function detailHtml(t) {
+    const a = t.ana;
+    const arr = CORE.toArr(a.full);
+    const count = (c) => arr.filter((x) => x === c).length;
+    const tiePct = arr.length ? Math.round((count('T') / arr.length) * 100) : 0;
+    const pB = Math.round(a.pB * 100);
+    const last = t.trk && t.trk.last;
+    const sigs = a.sigs.map((s) => {
+      const side = s.pB >= 0.5 ? 'B' : 'P';
+      return `<div class="sig"><div class="split"><span>${esc(s.name)}</span><b style="color:${COLOR[side]}">${side} ${Math.round(Math.max(s.pB, 1 - s.pB) * 100)}%</b></div><div class="muted">${esc(s.note)}</div></div>`;
+    }).join('');
+    const title = a.pred
+      ? `${NAME[a.pred]}, ${a.mine ? 'theo cầu của bạn' : `điểm cầu ${a.conf}`}`
+      : a.n >= 5 ? 'Bỏ qua ván này' : 'Cần ít nhất 5 ván (trừ Hòa)';
+    const bar = a.mine ? '' : `<div class="bar"><div style="width:${pB}%;background:${COLOR.B}"></div><div style="width:${100 - pB}%;background:${COLOR.P}"></div></div>
+      <div class="split muted"><span>Tín hiệu nghiêng B ${pB}%</span><span>P ${100 - pB}%</span></div>`;
+
+    return `${state.error ? '<div class="err">Mất kết nối, đang hiện dữ liệu cũ</div>' : ''}
+      <div class="pred">
+        <span class="p" style="background:${a.pred ? COLOR[a.pred] : '#6e7681'}">${a.pred || '—'}</span>
+        <div><b>${title}</b><div class="muted">${esc(a.cau)}</div></div>
+      </div>
+      ${bar}
+      <div class="dots">${dots(a.full, 28)}</div>
+      <div class="muted">Cái ${count('B')}, Con ${count('P')}, <b style="color:${COLOR.T}">Hòa ${count('T')} (${tiePct}%)</b></div>
+      <div class="road">${roadHtml(arr)}</div>
+      <div class="muted">Backtest cả shoe: đúng ${a.bt.hits}/${a.bt.total} (${a.bt.pct}%), luôn đánh Cái đúng ${a.bt.bank}/${a.bt.total}, bỏ qua ${a.bt.skip} ván.</div>
+      <div class="muted">Cầu của bạn trên shoe này: đúng ${a.bt.mineHits}/${a.bt.mineTotal}.</div>
+      <div class="muted">${esc(trkLine(t.trk))}</div>
+      ${last ? `<div class="muted">Ván #${esc(last.round)}: đoán ${NAME[last.pred]}, ra ${NAME[last.actual]} ${last.ok === null ? '(không tính)' : last.ok ? '✓' : '✗'}</div>` : ''}
+      <details${state.sigOpen ? ' open' : ''}><summary>Tín hiệu (${a.sigs.length})</summary>${sigs}</details>
+      <div class="muted" style="margin-top:6px">Baccarat là ngẫu nhiên, không công cụ nào đoán trước được ván sau.</div>`;
+  }
+
+  // ---------- Âm báo ----------
+  let audioCtx = null;
+  function beep() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      const o = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      o.frequency.value = 880;
+      g.gain.value = 0.08;
+      o.connect(g).connect(audioCtx.destination);
+      o.start();
+      setTimeout(() => { try { o.stop(); } catch (e) {} }, 160);
+    } catch (e) {}
+  }
+
+  // ---------- Giao diện ----------
+  const $ = (id) => document.getElementById(id);
+  let lastHtml = '';
+
+  function render() {
+    const
