@@ -1,34 +1,20 @@
-# OS generated files
+# File hệ điều hành và trình soạn thảo
 .DS_Store
-.DS_Store?
-._*
-.Spotlight-V100
-.Trashes
-ehthumbs.db
 Thumbs.db
-desktop.ini
-
-# Editor directories & files
 .vscode/
 .idea/
 *.swp
-*.swo
-*~
-*.sublime-workspace
-*.sublime-project
 
-# Logs & temporary files
+# Log và file tạm
 *.log
 *.tmp
-*.bak
-*.orig
 
-# Project data exports (personal history)
-baccarat_export*.json
-history_backup*.json
+# File CSV xuất từ tool
+baccarat-*.csv
 
-# Archive files
-*.zip
-*.rar
-*.7z
-*.tar.gz
+# Thông tin bí mật
+.env
+.env.*
+
+# Nếu sau này dùng Node
+node_modules/
